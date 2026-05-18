@@ -1,0 +1,39 @@
+sources:
+  - type: arxiv
+    categories: [cs.CL, cs.CV, cs.AI, cs.LG]
+    max_per_source: 60
+    lookback_hours: 96       # covers weekend gaps; seen-ids state de-dupes
+  - type: huggingface_papers
+    max_per_source: 30
+
+filters:
+  keywords_boost:
+    - agent
+    - reasoning
+    - video understanding
+    - multimodal
+  min_score: 7              # 1-10, from Claude Code rater
+  max_publish_per_day: 5
+
+llm:
+  # Claude Code is invoked headless via `claude -p`.
+  command: claude
+  extra_args: ["-p", "--output-format", "json"]
+  rate_prompt_file: prompts/rate.md
+
+notion:
+  database_id_env: NOTION_DB_ID
+  token_env: NOTION_TOKEN
+  title_prop: Title
+  url_prop: URL
+  score_prop: Score
+  tags_prop: Tags
+  summary_prop: Summary
+
+discord:
+  bot_token_env: DISCORD_BOT_TOKEN
+  channel_id_env: DISCORD_CHANNEL_ID
+  mention: ""               # e.g. "<@&ROLE_ID>"
+
+state:
+  seen_file: .state/seen_ids.json
