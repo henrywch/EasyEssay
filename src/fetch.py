@@ -1,9 +1,23 @@
 """Fetch candidate papers from configured sources."""
 from __future__ import annotations
 import datetime as dt
-import feedparser
+import xml.etree.ElementTree as ET
 import requests
-from urllib.parse import quote
+
+ATOM_NS = {"atom": "http://www.w3.org/2005/Atom"}
+
+
+def _arxiv_request(url: str) -> str | None:
+    """GET arXiv API with 3 retries; return XML text or None."""
+    for attempt in range(3):
+        try:
+            r = requests.get(url, timeout=30)
+            if r.status_code == 200 and r.text:
+                return r.text
+        except requests.RequestException as e:
+            print(f"[fetch][arxiv] attempt {attempt+1} error: {e}", flush=True)
+        print(f"[fetch][arxiv] attempt {attempt+1} empty, retrying...", flush=True)
+    return None
 
 
 def fetch_arxiv(categories: list[str], max_per_source: int, lookback_hours: int) -> list[dict]:
@@ -12,25 +26,41 @@ def fetch_arxiv(categories: list[str], max_per_source: int, lookback_hours: int)
         f"http://export.arxiv.org/api/query?search_query={cat_query}"
         f"&sortBy=submittedDate&sortOrder=descending&max_results={max_per_source}"
     )
-    feed = None
-    for attempt in range(3):
-        feed = feedparser.parse(url)
-        if feed.entries:
-            break
-        print(f"[fetch][arxiv] attempt {attempt+1} got 0 entries, retrying...", flush=True)
+    xml_text = _arxiv_request(url)
+    if not xml_text:
+        return []
+
+    root = ET.fromstring(xml_text)
     cutoff = dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=lookback_hours)
     out = []
-    for e in feed.entries:
-        published = dt.datetime(*e.published_parsed[:6], tzinfo=dt.timezone.utc)
+    for e in root.findall("atom:entry", ATOM_NS):
+        pub_text = e.findtext("atom:published", default="", namespaces=ATOM_NS)
+        try:
+            published = dt.datetime.fromisoformat(pub_text.replace("Z", "+00:00"))
+        except ValueError:
+            continue
         if published < cutoff:
             continue
-        arxiv_id = e.id.rsplit("/", 1)[-1]
+        entry_id = e.findtext("atom:id", default="", namespaces=ATOM_NS)
+        arxiv_id = entry_id.rsplit("/", 1)[-1]
+        title = (e.findtext("atom:title", default="", namespaces=ATOM_NS) or "").strip()
+        abstract = (e.findtext("atom:summary", default="", namespaces=ATOM_NS) or "").strip()
+        authors = [
+            (a.findtext("atom:name", default="", namespaces=ATOM_NS) or "").strip()
+            for a in e.findall("atom:author", ATOM_NS)
+        ]
+        # Prefer the alternate (HTML) link; fall back to <id>.
+        link = entry_id
+        for l in e.findall("atom:link", ATOM_NS):
+            if l.get("rel") == "alternate":
+                link = l.get("href", entry_id)
+                break
         out.append({
             "id": f"arxiv:{arxiv_id}",
-            "title": e.title.strip().replace("\n", " "),
-            "abstract": e.summary.strip().replace("\n", " "),
-            "authors": [a.name for a in getattr(e, "authors", [])],
-            "url": e.link,
+            "title": " ".join(title.split()),
+            "abstract": " ".join(abstract.split()),
+            "authors": authors,
+            "url": link,
             "source": "arxiv",
         })
     return out

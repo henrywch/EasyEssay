@@ -10,7 +10,6 @@ set -euo pipefail
 pip install --no-cache-dir \
   "pyyaml>=6.0" \
   "requests>=2.31" \
-  "feedparser>=6.0" \
   "python-dotenv>=1.0"
 
 # Sanity check: confirm the claude CLI is available (it should be pre-installed
