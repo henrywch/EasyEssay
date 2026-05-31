@@ -46,6 +46,12 @@ def main() -> int:
     load_dotenv()
     cfg = yaml.safe_load(Path(args.config).read_text())
 
+    required_env = ["NOTION_TOKEN", "NOTION_DB_ID", "DISCORD_BOT_TOKEN", "DISCORD_CHANNEL_ID"]
+    missing = [v for v in required_env if not os.environ.get(v)]
+    if missing:
+        print(f"[abort] missing environment variable(s): {', '.join(missing)}", file=sys.stderr)
+        return 1
+
     seen_path = Path(cfg["state"]["seen_file"])
     local_seen: set[str] = set() if args.cloud else load_seen(seen_path)
 

@@ -23,7 +23,7 @@ def _arxiv_request(url: str) -> str | None:
 def fetch_arxiv(categories: list[str], max_per_source: int, lookback_hours: int) -> list[dict]:
     cat_query = "+OR+".join(f"cat:{c}" for c in categories)
     url = (
-        f"http://export.arxiv.org/api/query?search_query={cat_query}"
+        f"https://export.arxiv.org/api/query?search_query={cat_query}"
         f"&sortBy=submittedDate&sortOrder=descending&max_results={max_per_source}"
     )
     xml_text = _arxiv_request(url)
